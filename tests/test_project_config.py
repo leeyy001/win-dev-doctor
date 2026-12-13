@@ -14,6 +14,12 @@ from win_dev_doctor.models import CheckResult, Status
 from win_dev_doctor.project_config import load_project_config
 
 
+@pytest.fixture(autouse=True)
+def _no_user_config(monkeypatch) -> None:
+    # Keep these cases independent of whatever ~/.config/wdd/config.toml the runner has.
+    monkeypatch.setenv("WDD_CONFIG", "/nonexistent/wdd-test/config.toml")
+
+
 def test_defaults_without_config(tmp_path) -> None:
     config = load_project_config(tmp_path)
     assert config.checks is None
