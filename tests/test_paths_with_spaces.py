@@ -44,6 +44,7 @@ def spaced_ruff(tmp_path: Path) -> str:
     return _copy_ruff_into(tmp_path / "Program Files" / "Ruff Tools")
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-letter PATH")
 def test_split_path_entries_keeps_spaced_entries_intact() -> None:
     raw = os.pathsep.join(
         ['"C:\\Program Files\\Git\\cmd"', "  C:\\Program Files\\nodejs  ", "", '""']
