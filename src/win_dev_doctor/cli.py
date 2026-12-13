@@ -80,6 +80,7 @@ _STATUS_SORT_RANK: dict[Status, int] = {
 _VALID_SORT_MODES = ("default", "status", "name")
 _MAX_CHECK_TIMEOUT_SECONDS = 3600.0
 _TIMEOUT_ENV_VAR = "WDD_CHECK_TIMEOUT"
+_REG_TYPE_NAMES = {1: "REG_SZ", 2: "REG_EXPAND_SZ"}
 
 
 def _resolve_check_timeout(value: float | None) -> float | None:
@@ -1219,6 +1220,13 @@ def _run_fix_flow(
             output.print(f"  - remove missing: {item}")
         for item in path_plan.removed_duplicates:
             output.print(f"  - remove duplicate: {item}")
+        for item in path_plan.kept_unresolved:
+            output.print(f"  - keep (variable not set in this shell): {escape(item)}")
+        if path_plan.type_change:
+            output.print(
+                f"  - store as REG_EXPAND_SZ so the %VARIABLES% above still expand "
+                f"(was {_REG_TYPE_NAMES.get(path_plan.reg_type_before, path_plan.reg_type_before)})"
+            )
 
     if git_plan and git_plan.has_changes:
         output.print("[bold yellow]Git global config:[/bold yellow]")
