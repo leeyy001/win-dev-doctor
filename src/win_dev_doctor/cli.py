@@ -45,7 +45,7 @@ from win_dev_doctor.mcp_setup import CLIENTS, configure_client, detect_installed
 from win_dev_doctor.models import BaseCheck, CheckResult, Status
 from win_dev_doctor.path_snapshot import collect_path_snapshot, diff_snapshot, export_snapshot
 from win_dev_doctor.project_config import ProjectConfig, load_project_config
-from win_dev_doctor.registry import discover_checks
+from win_dev_doctor.registry import CheckConflict, discover_checks
 from win_dev_doctor.reporter import (
     export_diagnostic_bundle,
     render_html_report,
@@ -525,10 +525,14 @@ def list_checks(
     ] = False,
 ) -> None:
     """List all auto-discovered diagnostic checks."""
-    checks = discover_checks()
+    conflicts: list[CheckConflict] = []
+    checks = discover_checks(conflicts=conflicts)
     if category is not None:
         wanted = category.strip().lower()
         checks = [chk for chk in checks if chk.category.lower() == wanted]
+    for conflict in conflicts:
+        # Keep stdout machine-readable: --json and --count still work with plugins installed.
+        typer.secho(f"Warning: {conflict.message()}", fg=typer.colors.YELLOW, err=True)
     if count:
         typer.echo(len(checks))
         return

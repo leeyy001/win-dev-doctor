@@ -24,7 +24,7 @@ def test_list_json_metadata_without_running_checks(monkeypatch) -> None:
         description='A "quoted" description with [brackets].',
         run=lambda: pytest.fail("Listing must not run diagnostics"),
     )
-    monkeypatch.setattr("win_dev_doctor.cli.discover_checks", lambda: [check])
+    monkeypatch.setattr("win_dev_doctor.cli.discover_checks", lambda **_kwargs: [check])
 
     result = runner.invoke(app, ["list", "--json"])
 
@@ -36,7 +36,7 @@ def test_list_json_metadata_without_running_checks(monkeypatch) -> None:
 
 
 def test_list_json_empty_registry(monkeypatch) -> None:
-    monkeypatch.setattr("win_dev_doctor.cli.discover_checks", lambda: [])
+    monkeypatch.setattr("win_dev_doctor.cli.discover_checks", lambda **_kwargs: [])
 
     result = runner.invoke(app, ["list", "--json"])
 
@@ -44,7 +44,7 @@ def test_list_json_empty_registry(monkeypatch) -> None:
     assert json.loads(result.stdout) == []
 
 
-def _two_category_checks() -> list[SimpleNamespace]:
+def _two_category_checks(**_kwargs) -> list[SimpleNamespace]:
     return [
         SimpleNamespace(id="rust", category="toolchain", name="Rust Check", description="Rust"),
         SimpleNamespace(id="long-paths", category="windows", name="Long Paths", description="Paths"),
