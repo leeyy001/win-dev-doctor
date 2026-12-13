@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
+
+_PERCENT_VAR = re.compile(r"%([^%]+)%")
 
 
 def split_path_entries(raw: str, sep: str | None = None) -> list[str]:
@@ -37,10 +40,22 @@ def _candidates(name: str) -> list[str]:
     return [name + ext.lower() for ext in extensions]
 
 
+def _expand_entry(entry: str, env: dict[str, str] | None) -> str:
+    """Expand `%NAME%` registry-style references from the environment, then the usual `$NAME` forms."""
+    if _PERCENT_VAR.search(entry):
+        source = {**os.environ, **(env or {})}
+
+        def replace(match: re.Match[str]) -> str:
+            return source.get(match.group(1), match.group(0))
+
+        entry = _PERCENT_VAR.sub(replace, entry)
+    return os.path.expandvars(entry)
+
+
 def search_directories(env: dict[str, str] | None = None) -> list[str]:
     """Return the PATH folders usable for lookups: unquoted and with `%VARS%` expanded."""
     source = os.environ if env is None else env
-    return [os.path.expandvars(entry) for entry in split_path_entries(source.get("PATH", ""))]
+    return [_expand_entry(entry, env) for entry in split_path_entries(source.get("PATH", ""))]
 
 
 def which_tool(name: str, env: dict[str, str] | None = None) -> str | None:
@@ -48,20 +63,21 @@ def which_tool(name: str, env: dict[str, str] | None = None) -> str | None:
 
     `shutil.which` (and `CreateProcess`) do not match a directory that is still
     wrapped in quotes, so a tool installed under `C:\\Program Files\\...` looks
-    missing whenever the stored PATH entry kept its quotes. This resolver reads
-    the PATH itself, entry by entry, and only falls back to the stdlib.
+    missing whenever the stored PATH entry kept its quotes. This resolver walks
+    the PATH entries itself. With an explicit `env` it never consults the real
+    process PATH, so a lookup can be tested against a synthetic one.
     """
     if not name:
         return None
     if os.path.dirname(name):
-        expanded = os.path.expandvars(name)
+        expanded = _expand_entry(name, env)
         return expanded if _is_executable(expanded) else None
     for directory in search_directories(env):
         for candidate in _candidates(name):
             path = os.path.join(directory, candidate)
             if _is_executable(path):
                 return path
-    return shutil.which(name)
+    return shutil.which(name) if env is None else None
 
 
 def normalize_process_path(env: dict[str, str] | None = None) -> list[str]:

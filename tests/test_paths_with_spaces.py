@@ -44,16 +44,12 @@ def spaced_ruff(tmp_path: Path) -> str:
     return _copy_ruff_into(tmp_path / "Program Files" / "Ruff Tools")
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-letter PATH")
-def test_split_path_entries_keeps_spaced_entries_intact() -> None:
-    raw = os.pathsep.join(
-        ['"C:\\Program Files\\Git\\cmd"', "  C:\\Program Files\\nodejs  ", "", '""']
-    )
+def test_split_path_entries_keeps_spaced_entries_intact(tmp_path: Path) -> None:
+    quoted = tmp_path / "Program Files" / "Git" / "cmd"
+    padded = tmp_path / "Program Files" / "nodejs"
+    raw = os.pathsep.join([f'"{quoted}"', f"  {padded}  ", "", '""'])
 
-    assert tool_lookup.split_path_entries(raw) == [
-        "C:\\Program Files\\Git\\cmd",
-        "C:\\Program Files\\nodejs",
-    ]
+    assert tool_lookup.split_path_entries(raw) == [str(quoted), str(padded)]
 
 
 def test_split_path_entries_respects_an_explicit_separator() -> None:
@@ -83,7 +79,6 @@ def test_which_tool_accepts_an_explicit_path_with_spaces(spaced_ruff: str) -> No
     assert tool_lookup.which_tool(str(Path(spaced_ruff).parent / "missing-tool")) is None
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows %VAR% expansion")
 def test_which_tool_expands_variables_in_path(monkeypatch, spaced_ruff: str) -> None:
     monkeypatch.setenv("WDD_SPACED_ROOT", str(Path(spaced_ruff).parent))
 
@@ -101,7 +96,6 @@ def test_normalize_process_path_strips_quotes_only(monkeypatch, tmp_path: Path) 
     assert env["PATH"].startswith(plain)
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-letter PATH")
 def test_normalize_process_path_is_a_noop_without_quotes(monkeypatch) -> None:
     raw = os.pathsep.join([r"C:\Windows", r"C:\Program Files\nodejs"])
     env = {"PATH": raw}
