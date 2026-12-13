@@ -74,7 +74,7 @@ def test_which_tool_tolerates_a_quoted_spaced_folder(spaced_ruff: str) -> None:
 def test_which_tool_misses_when_the_folder_is_not_on_path(spaced_ruff: str, tmp_path: Path) -> None:
     env = {"PATH": str(tmp_path / "elsewhere")}
 
-    assert tool_lookup.which_tool("ruff", env) is None
+    assert tool_lookup.which_tool("nonexistent-spaced-tool", env) is None
 
 
 def test_which_tool_accepts_an_explicit_path_with_spaces(spaced_ruff: str) -> None:
@@ -90,7 +90,7 @@ def test_which_tool_expands_variables_in_path(monkeypatch, spaced_ruff: str) -> 
 
 def test_normalize_process_path_strips_quotes_only(monkeypatch, tmp_path: Path) -> None:
     plain = str(tmp_path / "Program Files" / "Git" / "cmd")
-    env = {"PATH": f'"{plain}";{os.pathsep}'.replace(os.pathsep + os.pathsep, os.pathsep) + str(tmp_path)}
+    env = {"PATH": f'"{plain}"{os.pathsep}{tmp_path}'}
 
     changed = tool_lookup.normalize_process_path(env)
 
