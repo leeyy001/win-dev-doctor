@@ -82,6 +82,7 @@ def test_which_tool_accepts_an_explicit_path_with_spaces(spaced_ruff: str) -> No
     assert tool_lookup.which_tool(str(Path(spaced_ruff).parent / "missing-tool")) is None
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows %VAR% expansion")
 def test_which_tool_expands_variables_in_path(monkeypatch, spaced_ruff: str) -> None:
     monkeypatch.setenv("WDD_SPACED_ROOT", str(Path(spaced_ruff).parent))
 
@@ -99,6 +100,7 @@ def test_normalize_process_path_strips_quotes_only(monkeypatch, tmp_path: Path) 
     assert env["PATH"].startswith(plain)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows drive-letter PATH")
 def test_normalize_process_path_is_a_noop_without_quotes(monkeypatch) -> None:
     raw = os.pathsep.join([r"C:\Windows", r"C:\Program Files\nodejs"])
     env = {"PATH": raw}
