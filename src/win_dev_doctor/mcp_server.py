@@ -258,7 +258,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
 
 
 def _text_result(payload: Any, *, is_error: bool = False) -> dict[str, Any]:
-    text = payload if isinstance(payload, str) else json.dumps(payload, indent=2)
+    text = payload if isinstance(payload, str) else json.dumps(payload, indent=2, ensure_ascii=False)
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 

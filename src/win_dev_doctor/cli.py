@@ -875,7 +875,7 @@ def ports(
             }
             for e in entries
         ]
-        console.print_json(json.dumps(payload, indent=2))
+        console.print_json(json.dumps(payload, indent=2, ensure_ascii=False))
         return
 
     if not entries:
