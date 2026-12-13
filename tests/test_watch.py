@@ -6,11 +6,11 @@ import re
 
 from typer.testing import CliRunner
 
-_ANSI = re.compile(r"\x1b\[[0-9;]*m")
-
 from win_dev_doctor import cli
 from win_dev_doctor.cli import app, build_watch_table
 from win_dev_doctor.models import CheckResult, Status
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 runner = CliRunner()
 
