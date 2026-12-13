@@ -1642,14 +1642,27 @@ def mcp(
         int,
         typer.Option("--port", help="Port for HTTP MCP transport (default: 8765)."),
     ] = 8765,
+    host: Annotated[
+        str,
+        typer.Option(
+            "--host",
+            help=(
+                "Bind address for HTTP MCP transport (default: 127.0.0.1, loopback only). "
+                "Any other value exposes the server to the network."
+            ),
+        ),
+    ] = "127.0.0.1",
 ) -> None:
     """Start an MCP (Model Context Protocol) server for Claude Code / Cursor / AI agents."""
-    from win_dev_doctor.mcp_server import serve_http, serve_stdio
+    from win_dev_doctor.mcp_server import exposure_warning, serve_http, serve_stdio
 
     mode = transport.strip().lower()
     if mode == "http":
-        console.print(f"[green]Starting HTTP MCP server on http://127.0.0.1:{port}/mcp[/green]")
-        serve_http(port=port)
+        warning = exposure_warning(host, port)
+        if warning is not None:
+            console.print(f"[bold yellow]WARNING:[/bold yellow] {warning}")
+        console.print(f"[green]Starting HTTP MCP server on http://{host}:{port}/mcp[/green]")
+        serve_http(host=host, port=port)
         return
     if mode != "stdio":
         console.print(f"[red]Unknown transport '{transport}'. Use 'stdio' or 'http'.[/red]")

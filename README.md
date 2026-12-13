@@ -236,6 +236,15 @@ jobs:
 
 Run `wdd mcp` to start a zero-dependency stdio MCP server exposing `run_health_check`, `inspect_path`, `list_ports`, `kill_port`, `scan_caches`, `clean_caches`, `preview_fixes`, `fix_environment`, `rollback_last_fix`, `generate_report`, and `setup_mcp_client`. You can also browse its tools and score on [Glama](https://glama.ai/mcp/servers/reillywalter/win-dev-doctor).
 
+For clients that cannot launch a stdio process, `wdd mcp --transport http` serves the same tools as JSON-RPC over `POST /mcp`, with a `GET /health` probe. The HTTP listener binds to **loopback only** by default, and `--host` is opt-in:
+
+```powershell
+wdd mcp --transport http                 # http://127.0.0.1:8765/mcp (loopback only, default)
+wdd mcp --transport http --port 9000     # same, on another port
+wdd mcp --transport http --host 0.0.0.0  # every interface — prints a warning
+```
+
+`--host` defaults to `127.0.0.1`. Any non-loopback value prints a prominent warning, because each request can run local commands with your privileges; prefer keeping loopback and tunnelling over SSH when a remote agent needs access.
 Auto-configure **Claude Desktop, Claude Code, Cursor, or VS Code** in one command (creates a `.bak` backup before editing), or inspect detected configs with `wdd config`:
 
 ```powershell
