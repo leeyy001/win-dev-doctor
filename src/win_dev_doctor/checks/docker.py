@@ -7,7 +7,7 @@ import shutil
 from win_dev_doctor.checks.dev_tools import (
     PROBE_REASON_TIMEOUT,
     TOOL_PROBE_TIMEOUT_SECONDS,
-    probe_tool,
+    probe_tool_bounded,
 )
 from win_dev_doctor.models import BaseCheck, CheckResult, Status
 
@@ -28,7 +28,7 @@ class DockerCheck(BaseCheck):
                 self.id, self.name, self.category, Status.INFO, "Docker is not on PATH (skipped)"
             )
 
-        probe = probe_tool(
+        probe = probe_tool_bounded(
             "docker",
             [executable, "version", "--format", "{{.Server.Version}}"],
             timeout=_DOCKER_ENGINE_TIMEOUT,

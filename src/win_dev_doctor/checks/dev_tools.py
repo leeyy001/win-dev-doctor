@@ -8,6 +8,7 @@ import subprocess
 from dataclasses import dataclass
 
 from win_dev_doctor.models import BaseCheck, CheckResult, Status
+from win_dev_doctor.proc_timeout import run_bounded
 
 TOOL_SPECS: tuple[tuple[str, list[str]], ...] = (
     ("git", ["git", "--version"]),
@@ -41,32 +42,45 @@ class ToolProbe:
     reason: str = PROBE_REASON_EMPTY
 
 
+def _classify(stdout: str, stderr: str, returncode: int | None, timed_out: bool) -> ToolProbe:
+    if timed_out:
+        return ToolProbe(None, PROBE_REASON_TIMEOUT)
+    if returncode != 0 or returncode is None:
+        return ToolProbe(None, PROBE_REASON_ERROR)
+    output = (stdout or stderr or "").strip()
+    if not output:
+        return ToolProbe(None, PROBE_REASON_EMPTY)
+    return ToolProbe(output.splitlines()[0].strip(), PROBE_REASON_OK)
+
+
 def probe_tool(
     binary: str, cmd: list[str], *, timeout: float = TOOL_PROBE_TIMEOUT_SECONDS
 ) -> ToolProbe:
-    """Run a version probe with a hard timeout and report the failure mode."""
-    resolved = shutil.which(binary)
-    if not resolved:
-        return ToolProbe(None, PROBE_REASON_MISSING)
-    # Ignore the Microsoft Store redirect stub for python
-    if binary == "python" and "windowsapps" in resolved.lower():
+    """Run a version probe with a timeout and report the failure mode."""
+    if not shutil.which(binary):
         return ToolProbe(None, PROBE_REASON_MISSING)
     try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
         return ToolProbe(None, PROBE_REASON_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return ToolProbe(None, PROBE_REASON_ERROR)
-    output = (proc.stdout or proc.stderr or "").strip()
-    if proc.returncode == 0 and output:
-        return ToolProbe(output.splitlines()[0].strip(), PROBE_REASON_OK)
-    return ToolProbe(None, PROBE_REASON_ERROR)
+    return _classify(proc.stdout or "", proc.stderr or "", proc.returncode, timed_out=False)
+
+
+def probe_tool_bounded(
+    binary: str, cmd: list[str], *, timeout: float = TOOL_PROBE_TIMEOUT_SECONDS
+) -> ToolProbe:
+    """Like `probe_tool`, but kills the whole process tree on timeout.
+
+    Needed for CLIs such as `docker`, whose helpers inherit the stdout pipe and keep
+    `subprocess.run` reading long after its own timeout fired.
+    """
+    resolved = shutil.which(binary)
+    if not resolved:
+        return ToolProbe(None, PROBE_REASON_MISSING)
+    result = run_bounded(cmd, timeout=timeout)
+    return _classify(result.stdout, result.stderr, result.returncode, result.timed_out)
 
 
 def _probe_tool(binary: str, cmd: list[str]) -> str | None:

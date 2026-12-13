@@ -6,11 +6,11 @@ import json
 import os
 import re
 import shutil
-import subprocess
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv6Address, ip_address
 
 from win_dev_doctor.checks.ports import PortEntry
+from win_dev_doctor.proc_timeout import run_bounded
 
 _TCP_BINDING = re.compile(r"(.+):(\d+)(?:-(\d+))?->\d+(?:-\d+)?/tcp")
 DOCKER_CLI_TIMEOUT = 3.0
@@ -30,20 +30,12 @@ def _docker_output(executable: str, *arguments: str) -> str:
 
 def _run_docker(executable: str, arguments: tuple[str, ...]) -> tuple[str, bool]:
     """Return (stdout, timed_out); a stopped Docker Desktop must cost one timeout, not two."""
-    try:
-        proc = subprocess.run(
-            [executable, *arguments],
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=DOCKER_CLI_TIMEOUT,
-            check=True,
-        )
-    except subprocess.TimeoutExpired:
+    result = run_bounded([executable, *arguments], timeout=DOCKER_CLI_TIMEOUT)
+    if result.timed_out:
         return "", True
-    except (OSError, subprocess.SubprocessError):
+    if result.returncode not in (0, None):
         return "", False
-    return proc.stdout.strip(), False
+    return result.stdout.strip(), False
 
 
 def list_docker_bindings() -> list[DockerBinding]:
