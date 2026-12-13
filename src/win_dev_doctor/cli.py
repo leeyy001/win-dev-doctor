@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import codecs
 import json
+import os
 import platform
 import shutil
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from enum import Enum
@@ -75,6 +77,37 @@ _STATUS_SORT_RANK: dict[Status, int] = {
     Status.OK: 3,
 }
 _VALID_SORT_MODES = ("default", "status", "name")
+_MAX_CHECK_TIMEOUT_SECONDS = 3600.0
+_TIMEOUT_ENV_VAR = "WDD_CHECK_TIMEOUT"
+
+
+def _resolve_check_timeout(value: float | None) -> float | None:
+    """Resolve the per-check timeout from the CLI flag or ``WDD_CHECK_TIMEOUT``.
+
+    A ``None`` result means checks run without a time limit, which keeps the
+    historical behaviour for users who never ask for a timeout.
+    """
+    if value is None:
+        raw = os.environ.get(_TIMEOUT_ENV_VAR, "").strip()
+        if not raw:
+            return None
+        try:
+            value = float(raw)
+        except ValueError as exc:
+            raise typer.BadParameter(
+                f"Expected a number of seconds, got '{raw}'.", param_hint=_TIMEOUT_ENV_VAR
+            ) from exc
+        hint = _TIMEOUT_ENV_VAR
+    else:
+        hint = "--timeout"
+
+    if not 0 < value <= _MAX_CHECK_TIMEOUT_SECONDS:
+        raise typer.BadParameter(
+            f"Timeout must be greater than 0 and at most {_MAX_CHECK_TIMEOUT_SECONDS:g} seconds.",
+            param_hint=hint,
+        )
+    return value
+
 
 
 def _project_settings() -> ProjectConfig:
@@ -99,16 +132,48 @@ def completion(
     typer.echo(get_completion_script(prog_name="wdd", complete_var="_WDD_COMPLETE", shell=template))
 
 
-def _timed_check(check: BaseCheck, *, isolate_failure: bool = False) -> tuple[CheckResult, float]:
+def _timed_check(
+    check: BaseCheck, *, isolate_failure: bool = False, timeout: float | None = None
+) -> tuple[CheckResult, float]:
     started = time.perf_counter()
-    try:
-        result = check.run()
-    except Exception as error:
+    finished: list[CheckResult] = []
+    failures: list[Exception] = []
+
+    def _run() -> None:
+        try:
+            finished.append(check.run())
+        except Exception as error:
+            failures.append(error)
+
+    if timeout is None:
+        _run()
+    else:
+        worker = threading.Thread(target=_run, name=f"wdd-check-{check.id}", daemon=True)
+        worker.start()
+        worker.join(timeout)
+        if worker.is_alive():
+            # The check is abandoned rather than killed: a stuck subprocess may
+            # not be interruptible, so the report simply moves on without it.
+            return (
+                CheckResult(
+                    check.id,
+                    check.name,
+                    check.category,
+                    Status.FAIL,
+                    f"Timed out after {timeout:g}s",
+                ),
+                round((time.perf_counter() - started) * 1000, 2),
+            )
+
+    if failures:
+        error = failures[0]
         if not isolate_failure:
-            raise
+            raise error
         result = CheckResult(
             check.id, check.name, check.category, Status.FAIL, f"Check raised {type(error).__name__}"
         )
+    else:
+        result = finished[0]
     return result, round((time.perf_counter() - started) * 1000, 2)
 
 
@@ -282,6 +347,16 @@ def check(
         bool,
         typer.Option("--parallel", help="Run up to four checks concurrently; keep the same result order."),
     ] = False,
+    timeout: Annotated[
+        float | None,
+        typer.Option(
+            "--timeout",
+            help=(
+                "Mark a check as failed when it runs longer than this many seconds. "
+                "Falls back to the WDD_CHECK_TIMEOUT environment variable."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Run all Windows developer health checks."""
     format_mode = report_format.strip().lower()
@@ -308,6 +383,8 @@ def check(
 
     # Resolve codec aliases (including Windows cp65001) before choosing ASCII output.
     plain = plain or codecs.lookup(console.encoding).name != "utf-8"
+
+    check_timeout = _resolve_check_timeout(timeout)
     output = Console(color_system=None) if no_color or plain else console
     config = _project_settings()
     selected = only.split(",") if only else config.checks
@@ -328,9 +405,11 @@ def check(
 
     if parallel:
         with ThreadPoolExecutor(max_workers=min(4, len(checks))) as executor:
-            pairs = list(executor.map(partial(_timed_check, isolate_failure=True), checks))
+            pairs = list(
+                executor.map(partial(_timed_check, isolate_failure=True, timeout=check_timeout), checks)
+            )
     else:
-        pairs = [_timed_check(check) for check in checks]
+        pairs = [_timed_check(check, timeout=check_timeout) for check in checks]
 
     pairs = _sort_check_pairs(pairs, sort_mode)
     results = [res for res, _ in pairs]

@@ -80,11 +80,16 @@ wdd check --strict      # Exit with code 1 on WARN or FAIL
 wdd check --summary-only  # Only the final ok/info/warn/fail line
 wdd check --category toolchain  # Restrict checks to one category
 wdd check --parallel      # Run up to four checks at once in the same result order
+wdd check --timeout 30    # Fail any check that runs longer than 30 seconds
 wdd check --plain       # ASCII status tags like [WARN] and borders without colors
 ```
 
 Use `--strict` (or its alias `--fail-on-warn`) in CI or pre-commit hooks when warnings should fail the check.
 It also works with `--json`, which still prints the full report.
+
+`--timeout` accepts any positive number of seconds up to 3600 and can also be set once through the
+`WDD_CHECK_TIMEOUT` environment variable; an explicit flag wins over the variable. Checks run without a
+limit unless one of the two is set, so existing behaviour is unchanged.
 
 ### Project configuration
 
