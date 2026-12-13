@@ -1155,7 +1155,12 @@ def report(
     )
 
     if output is not None:
-        output.write_text(rendered, encoding="utf-8")
+        try:
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(rendered, encoding="utf-8")
+        except OSError as exc:
+            console.print(f"[red]Could not write {output}:[/red] {exc}")
+            raise typer.Exit(code=2) from exc
         if not quiet:
             console.print(f"[green]Report written to[/green] {output}")
     else:
