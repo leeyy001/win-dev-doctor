@@ -53,6 +53,7 @@ from win_dev_doctor.reporter import (
     render_sarif_report,
 )
 from win_dev_doctor.schemas import REPORT_SCHEMA
+from win_dev_doctor.tool_lookup import normalize_process_path
 from win_dev_doctor.workspace_bloat import remove_workspace_cache, scan_workspace
 
 app = typer.Typer(
@@ -209,6 +210,9 @@ def _root_callback(
     ] = False,
 ) -> None:
     """Fast, modular CLI doctor for Windows developers."""
+    # A PATH entry that still carries its quotes (`"C:\Program Files\X"`) cannot be
+    # matched by tool lookup or CreateProcess; drop the quotes from this process's copy.
+    normalize_process_path()
 
 
 @app.command()

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from difflib import unified_diff
 from pathlib import Path
+
+from win_dev_doctor.tool_lookup import split_path_entries
 
 
 def collect_path_snapshot() -> dict[str, list[str]]:
@@ -29,7 +32,7 @@ def collect_path_snapshot() -> dict[str, list[str]]:
             raw = ""
         if not isinstance(raw, str):
             raise ValueError(f"The {scope} PATH registry value is not a string.")
-        snapshot[scope] = [entry for part in raw.split(";") if (entry := part.strip().strip('"'))]
+        snapshot[scope] = split_path_entries(raw, os.pathsep)
     return snapshot
 
 
