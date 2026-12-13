@@ -107,7 +107,9 @@ def clean_path_entries(raw_path: str) -> PathFixPlan:
     kept_unresolved: list[str] = []
 
     for entry in entries:
-        expanded = os.path.expandvars(entry)
+        expanded = os.path.expandvars(
+            re.sub(r"%([^%]+)%", lambda m: os.environ.get(m.group(1), m.group(0)), entry)
+        )
         key = path_key(entry)
         if key in seen:
             removed_duplicates.append(entry)
