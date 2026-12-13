@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from difflib import unified_diff
 from pathlib import Path
@@ -32,7 +31,8 @@ def collect_path_snapshot() -> dict[str, list[str]]:
             raw = ""
         if not isinstance(raw, str):
             raise ValueError(f"The {scope} PATH registry value is not a string.")
-        snapshot[scope] = split_path_entries(raw, os.pathsep)
+        # Registry PATH values are semicolon-separated on Windows regardless of os.pathsep.
+        snapshot[scope] = split_path_entries(raw, ";")
     return snapshot
 
 

@@ -66,7 +66,8 @@ class JSGlobalsCheck(BaseCheck):
         if sys.platform != "win32":
             return result(Status.INFO, "Skipped (Windows-only)")
 
-        paths = split_path_entries(os.environ.get("PATH", ""))
+        # Windows PATH text is always semicolon-separated, even when this code runs on POSIX CI.
+        paths = split_path_entries(os.environ.get("PATH", ""), ";")
         path_keys = {_path_key(entry) for entry in paths}
         known: list[str] = []
         missing: list[str] = []
