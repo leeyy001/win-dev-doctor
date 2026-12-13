@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from dataclasses import dataclass
 
 from win_dev_doctor.models import BaseCheck, CheckResult, Status
 
@@ -23,27 +24,53 @@ TOOL_SPECS: tuple[tuple[str, list[str]], ...] = (
 _TOOL_VERSION = re.compile(r"(?<![\w.])(?:[vV]|go)?(\d+(?:\.\d+)+)")
 
 
-def _probe_tool(binary: str, cmd: list[str]) -> str | None:
+TOOL_PROBE_TIMEOUT_SECONDS = 3.0
+
+PROBE_REASON_OK = "ok"
+PROBE_REASON_MISSING = "missing"
+PROBE_REASON_TIMEOUT = "timeout"
+PROBE_REASON_ERROR = "error"
+PROBE_REASON_EMPTY = "empty"
+
+
+@dataclass(frozen=True, slots=True)
+class ToolProbe:
+    """Why a version probe ended the way it did, so checks can say "engine stopped" not "missing"."""
+
+    version: str | None
+    reason: str = PROBE_REASON_EMPTY
+
+
+def probe_tool(
+    binary: str, cmd: list[str], *, timeout: float = TOOL_PROBE_TIMEOUT_SECONDS
+) -> ToolProbe:
+    """Run a version probe with a hard timeout and report the failure mode."""
     resolved = shutil.which(binary)
     if not resolved:
-        return None
+        return ToolProbe(None, PROBE_REASON_MISSING)
     # Ignore the Microsoft Store redirect stub for python
     if binary == "python" and "windowsapps" in resolved.lower():
-        return None
+        return ToolProbe(None, PROBE_REASON_MISSING)
     try:
         proc = subprocess.run(
             cmd,
             capture_output=True,
             text=True,
-            timeout=3,
+            timeout=timeout,
             check=False,
         )
-        output = (proc.stdout or proc.stderr or "").strip()
-        if proc.returncode == 0 and output:
-            return output.splitlines()[0].strip()
+    except subprocess.TimeoutExpired:
+        return ToolProbe(None, PROBE_REASON_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
-        return None
-    return None
+        return ToolProbe(None, PROBE_REASON_ERROR)
+    output = (proc.stdout or proc.stderr or "").strip()
+    if proc.returncode == 0 and output:
+        return ToolProbe(output.splitlines()[0].strip(), PROBE_REASON_OK)
+    return ToolProbe(None, PROBE_REASON_ERROR)
+
+
+def _probe_tool(binary: str, cmd: list[str]) -> str | None:
+    return probe_tool(binary, cmd).version
 
 
 class DevToolsCheck(BaseCheck):

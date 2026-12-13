@@ -13,6 +13,7 @@ from ipaddress import IPv4Address, IPv6Address, ip_address
 from win_dev_doctor.checks.ports import PortEntry
 
 _TCP_BINDING = re.compile(r"(.+):(\d+)(?:-(\d+))?->\d+(?:-\d+)?/tcp")
+DOCKER_CLI_TIMEOUT = 3.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,18 +25,25 @@ class DockerBinding:
 
 
 def _docker_output(executable: str, *arguments: str) -> str:
+    return _run_docker(executable, arguments)[0]
+
+
+def _run_docker(executable: str, arguments: tuple[str, ...]) -> tuple[str, bool]:
+    """Return (stdout, timed_out); a stopped Docker Desktop must cost one timeout, not two."""
     try:
         proc = subprocess.run(
             [executable, *arguments],
             capture_output=True,
             encoding="utf-8",
             errors="replace",
-            timeout=3,
+            timeout=DOCKER_CLI_TIMEOUT,
             check=True,
         )
+    except subprocess.TimeoutExpired:
+        return "", True
     except (OSError, subprocess.SubprocessError):
-        return ""
-    return proc.stdout.strip()
+        return "", False
+    return proc.stdout.strip(), False
 
 
 def list_docker_bindings() -> list[DockerBinding]:
@@ -45,7 +53,12 @@ def list_docker_bindings() -> list[DockerBinding]:
 
     host = os.environ.get("DOCKER_HOST") if not os.environ.get("DOCKER_CONTEXT") else None
     if not host:
-        host = _docker_output(executable, "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+        host, timed_out = _run_docker(
+            executable, ("context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+        )
+        if timed_out:
+            # The engine is asleep; asking `docker ps` would only burn a second timeout.
+            return []
     if not host.startswith(("unix://", "npipe:////./pipe/")):
         return []
 
