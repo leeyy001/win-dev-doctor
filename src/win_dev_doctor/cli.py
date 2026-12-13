@@ -1234,8 +1234,19 @@ def report(
         bool,
         typer.Option("--quiet", "-q", help="Suppress status console output when writing to a file."),
     ] = False,
+    share: Annotated[
+        bool,
+        typer.Option(
+            "--share",
+            help="Write a sanitized zip bundle (implies --redact, defaults to wdd-share.zip).",
+        ),
+    ] = False,
 ) -> None:
     """Generate a shareable Markdown or standalone HTML diagnostic report."""
+    if share:
+        redact = True
+        if bundle is None:
+            bundle = output.with_suffix(".zip") if output is not None else Path("wdd-share.zip")
     chosen = (fmt or "").strip().lower()
     if not chosen:
         is_html = output is not None and output.suffix.lower() in {".html", ".htm"}
