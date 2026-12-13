@@ -622,6 +622,61 @@ def check(
         raise typer.Exit(code=1)
 
 
+def build_watch_table(
+    results: list[CheckResult],
+    previous: dict[str, Status],
+    *,
+    frame: int = 0,
+    interval: float = 5.0,
+) -> Table:
+    """Render one frame of `wdd watch`, marking rows whose status changed."""
+    table = Table(
+        title=f"win-dev-doctor watch (frame {frame}, every {interval:g}s)",
+        show_lines=False,
+        expand=True,
+        box=box.HEAVY_HEAD,
+    )
+    table.add_column("Status", width=6, no_wrap=True)
+    table.add_column("Check", style="bold", width=26, no_wrap=True)
+    table.add_column("Summary")
+    table.add_column("Change", width=10, no_wrap=True)
+    for res in results:
+        before = previous.get(res.check_id)
+        if before is None:
+            change = Text("first run", style="dim")
+        elif before != res.status:
+            change = Text(f"{before.value.upper()} → {res.status.value.upper()}", style="bold")
+        else:
+            change = Text("")
+        table.add_row(STATUS_BADGE[res.status], res.name, res.summary, change)
+    return table
+
+
+def run_check_watch(
+    checks: list,
+    *,
+    interval: float,
+    frames: int | None,
+    sort_mode: str,
+    timeout: float | None,
+    live: Live,
+) -> None:
+    """Drive the `wdd watch --only` loop; separated out so tests can fake the checks."""
+    check_timeout = _resolve_check_timeout(timeout)
+    previous: dict[str, Status] = {}
+    frame = 0
+    while True:
+        frame += 1
+        pairs = [_timed_check(chk, isolate_failure=True, timeout=check_timeout) for chk in checks]
+        pairs = _sort_check_pairs(pairs, sort_mode)
+        results = [res for res, _ in pairs]
+        live.update(build_watch_table(results, previous, frame=frame, interval=interval))
+        previous = {res.check_id: res.status for res in results}
+        if frames is not None and frame >= frames:
+            return
+        time.sleep(max(0.2, interval))
+
+
 @app.command("list")
 def list_checks(
     json_out: Annotated[
@@ -1745,11 +1800,62 @@ def watch(
         bool,
         typer.Option("--once", help="Run a single check pass and exit."),
     ] = False,
+    only: Annotated[
+        str | None,
+        typer.Option(
+            "--only",
+            help="Comma-separated check IDs to re-run on the interval (e.g. path,ports); "
+            "without it the port and disk monitor runs instead.",
+        ),
+    ] = None,
+    frames: Annotated[
+        int | None,
+        typer.Option("--frames", help="Stop after this many frames (with --only)."),
+    ] = None,
+    sort_by: Annotated[
+        str,
+        typer.Option("--sort", help="Sort --only rows by 'default', 'status', or 'name'."),
+    ] = "default",
+    timeout: Annotated[
+        float | None,
+        typer.Option("--timeout", help="Mark a check as failed when it runs longer than this many seconds."),
+    ] = None,
 ) -> None:
-    """Monitor common dev ports and free disk space, alerting on new issues."""
+    """Monitor dev ports and free disk space, or re-run selected checks on an interval."""
+    if frames is not None and frames < 1:
+        raise typer.BadParameter("Run at least one frame.", param_hint="--frames")
+    sort_mode = sort_by.strip().lower()
+    if sort_mode not in _VALID_SORT_MODES:
+        raise typer.BadParameter(
+            f"Invalid sort mode '{sort_by}'. Choose from: {', '.join(_VALID_SORT_MODES)}.",
+            param_hint="--sort",
+        )
+    if only is not None:
+        checks = discover_checks(only.split(","))
+        if not checks:
+            console.print("[red]No matching checks found.[/red] Run `wdd list` to see available IDs.")
+            raise typer.Exit(code=1)
+        if once and frames is None:
+            frames = 1
+        try:
+            with Live(console=console, refresh_per_second=2) as live:
+                run_check_watch(
+                    checks,
+                    interval=interval,
+                    frames=frames,
+                    sort_mode=sort_mode,
+                    timeout=timeout,
+                    live=live,
+                )
+        except KeyboardInterrupt:
+            return
+        return
+
     seen_ports: set[int] = set()
     warned_low_disk = False
+    frame = 0
     while True:
+        frame += 1
         entries = list_listening_ports(dev_only=True)
         current_ports = {e.port for e in entries}
         for e in entries:
@@ -1764,7 +1870,7 @@ def watch(
         elif free_gb >= min_free_gb:
             warned_low_disk = False
 
-        if once:
+        if once or (frames is not None and frame >= frames):
             return
         try:
             time.sleep(max(0.5, interval))
