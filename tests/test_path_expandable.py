@@ -78,6 +78,7 @@ def test_clean_path_entries_keeps_variables_it_cannot_resolve(monkeypatch) -> No
     assert plan.has_changes is False
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows %VAR% expansion")
 def test_clean_path_entries_dedupes_variable_and_literal_forms(monkeypatch, tmp_path: Path) -> None:
     home = tmp_path / "home"
     (home / "tools").mkdir(parents=True)
