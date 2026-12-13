@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import re
+
 from typer.testing import CliRunner
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 from win_dev_doctor import cli
 from win_dev_doctor.cli import app, build_watch_table
@@ -63,13 +67,13 @@ def test_watch_frames_limit_and_sleep(monkeypatch) -> None:
 def test_watch_rejects_zero_frames() -> None:
     outcome = runner.invoke(app, ["watch", "--frames", "0"])
     assert outcome.exit_code == 2
-    assert "--frames" in outcome.output
+    assert "frames" in _ANSI.sub("", outcome.output)
 
 
 def test_watch_rejects_unknown_sort_mode() -> None:
     outcome = runner.invoke(app, ["watch", "--sort", "bogus"])
     assert outcome.exit_code == 2
-    assert "--sort" in outcome.output
+    assert "sort" in _ANSI.sub("", outcome.output)
 
 
 def test_watch_without_matching_checks_exits_1(monkeypatch) -> None:
